@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI-Powered Resume Analyzer</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 20px;
+        background: #f4f4f4;
+      }
+      .container {
+        max-width: 800px;
+        margin: auto;
+        background: white;
+        padding: 20px;
+        border-radius: 10px;
+      }
+      textarea,
+      button {
+        width: 100%;
+        margin: 10px 0;
+        padding: 10px;
+      }
+      #result {
+        margin-top: 20px;
+      }
+      .missing {
+        color: red;
+        font-weight: bold;
+      }
+      canvas {
+        display: block;
+        margin: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h2>AI-Powered Resume Analyzer</h2>
+
+      <label>Paste Resume Content:</label>
+      <textarea
+        id="resumeTextArea"
+        rows="10"
+        placeholder="Paste your resume text here..."
+      ></textarea>
+
+      <label>Paste Job Description:</label>
+      <textarea
+        id="jobDesc"
+        rows="6"
+        placeholder="Paste job description here..."
+      ></textarea>
+
+      <button onclick="analyzeResume()">Analyze Resume</button>
+
+      <div id="result">
+        <h3>Match Score:</h3>
+        <canvas id="gauge" width="200" height="200"></canvas>
+        <h3>Missing Skills:</h3>
+        <ul id="missingKeywords"></ul>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script>
+      async function analyzeResume() {
+        const resume = document.getElementById("resumeTextArea").value.trim();
+        const jobDesc = document.getElementById("jobDesc").value.trim();
+
+        if (!resume) {
+          alert("Please paste your resume content.");
+          return;
+        }
+        if (!jobDesc) {
+          alert("Please paste the job description.");
+          return;
+        }
+
+        // Use OpenAI API to extract skills and match
+        const prompt = `
+Extract key skills from the resume and job description.
+Compare them and return JSON:
+{
+  matchScore: <0-100>,
+  missingSkills: [],
+  resumeSkills: [],
+  jobSkills: []
+}
+Resume: """${resume}"""
+Job Description: """${jobDesc}"""
+`;
+
+        try {
+          const response = await axios.post(
+            "https://api.openai.com/v1/chat/completions",
+            {
+              model: "gpt-4.1-mini",
+              messages: [{ role: "user", content: prompt }],
+            },
+            {
+              headers: {
+                Authorization: "Bearer YOUR_OPENAI_API_KEY",
+                "Content-Type": "application/json",
+              },
+            }
+          );
+
+          const aiResult = JSON.parse(response.data.choices[0].message.content);
+          const score = aiResult.matchScore;
+          const missingSkills = aiResult.missingSkills;
+
+          drawGauge(score);
+
+          const missingEl = document.getElementById("missingKeywords");
+          missingEl.innerHTML = "";
+          missingSkills.forEach((skill) => {
+            const li = document.createElement("li");
+            li.textContent = skill;
+            li.classList.add("missing");
+            missingEl.appendChild(li);
+          });
+        } catch (err) {
+          console.error(err);
+          alert(
+            "Error communicating with AI API. Make sure your API key is valid."
+          );
+        }
+      }
+
+      // Simple radial gauge
+      function drawGauge(score) {
+        const canvas = document.getElementById("gauge");
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height / 2;
+        const radius = 80;
+
+        // Background circle
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+        ctx.strokeStyle = "#eee";
+        ctx.lineWidth = 15;
+        ctx.stroke();
+
+        // Score arc
+        const endAngle = (score / 100) * 2 * Math.PI;
+        ctx.beginPath();
+        ctx.arc(
+          centerX,
+          centerY,
+          radius,
+          -Math.PI / 2,
+          -Math.PI / 2 + endAngle
+        );
+        ctx.strokeStyle = "#4caf50";
+        ctx.lineWidth = 15;
+        ctx.stroke();
+
+        // Score text
+        ctx.font = "20px Arial";
+        ctx.fillStyle = "#333";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(score + "%", centerX, centerY);
+      }
+    </script>
+  </body>
+</html>
